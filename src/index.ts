@@ -743,6 +743,16 @@ function mempalaceWakeup(): string {
   }
 }
 
+// Placeholder so the model can tell "palace reachable but empty" from
+// silence. Empty string = nothing to say: CLI missing, or wake-up
+// returned content.
+function emptyPalacePlaceholder(): string {
+  if (!resolveBin()) return ""
+  return mempalaceWakeup()
+    ? ""
+    : "[MemPalace]: palace reachable but empty — no memories filed yet. Proceed without historical context."
+}
+
 function checkpointInstruction(count: number): string {
   return `[MemPalace Checkpoint — save now, then continue]\n` +
     `You have exchanged ~${count} messages in this session. Before answering, archive what matters into MemPalace via ~/.mempalace/mp-write.py ` +
@@ -2191,6 +2201,15 @@ async function server({ client }: any): Promise<any> {
             text: `[MemPalace Identity]\n${identity}\n[/MemPalace Identity]`,
           })
         }
+        const placeholder = emptyPalacePlaceholder()
+        if (placeholder) {
+          injectParts.push({
+            id: `mp-empty-${Date.now()}`,
+            type: "text",
+            synthetic: true,
+            text: placeholder,
+          })
+        }
       }
 
       if (query) {
@@ -2361,6 +2380,8 @@ const mempalaceV2 = PluginV2.define({
         if (!wakeupDone) {
           wakeupDone = true
           if (identity) injectTexts.push(`[MemPalace Identity]\n${identity}\n[/MemPalace Identity]`)
+          const placeholder = emptyPalacePlaceholder()
+          if (placeholder) injectTexts.push(placeholder)
         }
         if (query) {
           const memories = mempalaceSearch(query)
