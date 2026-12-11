@@ -1,13 +1,11 @@
 # opencode-mempalace-persistence
 
-> **Community plugin** — not officially maintained by the MemPalace team. Fully open source.
+> > **Community plugin** — not officially maintained by the MemPalace team. This is a maintained fork: [SilveIT/opencode-mempalace-persistence](https://github.com/SilveIT/opencode-mempalace-persistence), tracking upstream [geco/opencode-mempalace-persistence](https://github.com/geco/opencode-mempalace-persistence). Fully open source.
 
 An OpenCode plugin that automatically saves every conversation to MemPalace and uses stored memory to provide better, context-aware responses. Mines run on idle, exit and startup — never mid-reply — with zero cron and zero external scripts.
 
 Follows the official MemPalace automation pattern (same as the Claude Code hooks): the plugin decides **when** to save, the model decides **what** to file via `mp-write.py` one-shots (the bundled MCP server is read-only by design).
 
-[![npm version](https://img.shields.io/npm/v/opencode-mempalace-persistence.svg)](https://www.npmjs.com/package/opencode-mempalace-persistence)
-[![npm downloads](https://img.shields.io/npm/dm/opencode-mempalace-persistence.svg)](https://www.npmjs.com/package/opencode-mempalace-persistence)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![HOL Guard Scanner](https://img.shields.io/badge/HOL%20Guard-passing-00a67e)](https://github.com/hashgraph-online/hol-guard)
 
