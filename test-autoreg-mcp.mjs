@@ -16,12 +16,10 @@
 import { mkdirSync, writeFileSync, chmodSync, rmSync } from "fs"
 import { join } from "path"
 import { tmpdir } from "os"
-import { fileURLToPath } from "url"
+import { fileURLToPath, pathToFileURL } from "url"
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url))
-const { resolveMcpBin, mcpServerEntry, registerMcpServer } = await import(
-  join(ROOT, "dist/index.js")
-)
+const { resolveMcpBin, mcpServerEntry, registerMcpServer } = await import(pathToFileURL(join(ROOT, "dist/index.js")).href)
 
 const checks = []
 const check = (name, pass, extra = "") => {

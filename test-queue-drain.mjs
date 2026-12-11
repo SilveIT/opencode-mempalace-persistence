@@ -19,10 +19,16 @@ import {
   existsSync,
   rmSync,
 } from "node:fs"
-import { join } from "node:path"
+import { join, dirname } from "node:path"
+import { tmpdir } from "os"
+import { fileURLToPath, pathToFileURL } from "url"
 
-const HOME = "/tmp/octest-drain"
-const PLUGIN = "/home/enrico/opencode-mempalace-persistence/dist/index.js"
+const ROOT = dirname(fileURLToPath(import.meta.url))
+const PY = process.env.MEMPALACE_PYTHON || (process.platform === "win32" ? "python" : "python3")
+const HOME = join(tmpdir(), "octest-drain")
+// Recent, not hardcoded: mined-ids retention is 90 days (see commitExportedIds).
+const BASE = Date.now() - 5 * 60000
+const PLUGIN = pathToFileURL(join(ROOT, "dist/index.js")).href
 const SESS = "ses_TESTDRAIN01abcdefghij"
 const DIR = "/home/enrico/detachtest"
 const WING = "detachtest"
@@ -33,7 +39,7 @@ const db = join(HOME, ".local/share/opencode/opencode.db")
 const outDir = join(HOME, ".mempalace/oc-sessions", WING)
 const stateFile = join(HOME, ".mempalace/sync_state.json")
 
-execFileSync("python3", [
+execFileSync(PY, [
   "-c",
   `
 import sqlite3, json
@@ -44,7 +50,7 @@ CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER
 CREATE TABLE part (id TEXT PRIMARY KEY, message_id TEXT, time_created INTEGER, data TEXT);
 """)
 db.execute("INSERT INTO session VALUES (?,?,?)", (${JSON.stringify(SESS)}, ${JSON.stringify(DIR)}, "Drain probe"))
-base = 1789000000000
+base = ${BASE}
 rows = [("msg_old00001", "user", "vecchio uno"), ("msg_old00002", "assistant", "vecchio due"),
         ("msg_new00003", "user", "nuovo uno"), ("msg_new00004", "assistant", "nuovo due")]
 for i, (mid, role, text) in enumerate(rows):
@@ -58,16 +64,23 @@ db.commit()
 
 // Fake mine: succeeds instantly (no palace, no lock, no work).
 mkdirSync(join(HOME, "bin"), { recursive: true })
+const FAKE_MINE = process.platform === "win32"
+  ? join(HOME, "bin/fake-mine.cmd")
+  : join(HOME, "bin/fake-mine.sh")
 writeFileSync(
-  join(HOME, "bin/fake-mine.sh"),
-  '#!/bin/bash\necho "Drawers filed: 4"\nexit 0\n',
+  FAKE_MINE,
+  process.platform === "win32"
+    ? '@echo off\r\necho Drawers filed: 4\r\nexit /b 0\r\n'
+    : '#!/bin/bash\necho "Drawers filed: 4"\nexit 0\n',
   { mode: 0o755 },
 )
 
 process.env.HOME = HOME
-process.env.MEMPALACE_BIN = join(HOME, "bin/fake-mine.sh")
-process.env.MEMPALACE_PYTHON = "/usr/bin/python3"
-process.env.PATH = "/usr/bin:/bin"
+// os.homedir() reads USERPROFILE on Windows, not HOME — the plugin's paths follow it.
+process.env.USERPROFILE = HOME
+process.env.MEMPALACE_BIN = FAKE_MINE
+process.env.MEMPALACE_PYTHON = PY
+if (process.platform !== "win32") process.env.PATH = "/usr/bin:/bin"
 
 // A stale file, as a failed run leaves it: real trailer, cursor past it.
 mkdirSync(outDir, { recursive: true, mode: 0o700 })
@@ -80,7 +93,7 @@ writeFileSync(
 )
 // Cursor past the two old messages, before the two new ones
 // (old at +0/+60000, new at +120000/+180000).
-const cursor = 1789000000000 + 60000 + 1
+const cursor = BASE + 60000 + 1
 mkdirSync(join(HOME, ".mempalace"), { recursive: true })
 writeFileSync(
   stateFile,

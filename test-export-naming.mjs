@@ -15,10 +15,14 @@
  */
 import { execFileSync } from "node:child_process"
 import { mkdirSync, writeFileSync, readdirSync, readFileSync, existsSync, rmSync, unlinkSync } from "node:fs"
-import { join } from "node:path"
+import { join, dirname } from "node:path"
+import { tmpdir } from "os"
+import { fileURLToPath, pathToFileURL } from "url"
 
-const HOME = "/tmp/octest-sync"
-const PLUGIN = "/home/enrico/opencode-mempalace-persistence/dist/index.js"
+const ROOT = dirname(fileURLToPath(import.meta.url))
+const PY = process.env.MEMPALACE_PYTHON || (process.platform === "win32" ? "python" : "python3")
+const HOME = join(tmpdir(), "octest-sync")
+const PLUGIN = pathToFileURL(join(ROOT, "dist/index.js")).href
 const SESS = "ses_TESTEXPORT01abcdefghij"
 const DIR = "/home/enrico/tradingagents"
 
@@ -27,7 +31,7 @@ mkdirSync(join(HOME, ".local/share/opencode"), { recursive: true })
 const db = join(HOME, ".local/share/opencode/opencode.db")
 
 const setupDb = (rows) =>
-  execFileSync("python3", [
+  execFileSync(PY, [
     "-c",
     `
 import sqlite3, json
@@ -55,11 +59,26 @@ setupDb([
 ])
 
 process.env.HOME = HOME
+// os.homedir() reads USERPROFILE on Windows, not HOME — the plugin's paths follow it.
+process.env.USERPROFILE = HOME
 // No palace binary: the mine must fail fast and leave the queue untouched, so
 // this test can never write to a real palace.
-process.env.MEMPALACE_BIN = "/nonexistent/mempalace"
-process.env.MEMPALACE_PYTHON = "/usr/bin/python3"
-process.env.PATH = "/usr/bin:/bin"
+// A failing fake: resolveBin would otherwise fall back to the real mempalace
+// (found on PATH), whose slow mine holds miningLock and starves later syncs.
+const FAKE_MINE = process.platform === "win32"
+  ? join(HOME, "bin/fake-mine.cmd")
+  : join(HOME, "bin/fake-mine.sh")
+mkdirSync(join(HOME, "bin"), { recursive: true })
+writeFileSync(
+  FAKE_MINE,
+  process.platform === "win32"
+    ? '@echo off\r\necho fake mine failure\r\nexit /b 1\r\n'
+    : '#!/bin/bash\necho "fake mine failure" >&2\nexit 1\n',
+  { mode: 0o755 },
+)
+process.env.MEMPALACE_BIN = FAKE_MINE
+process.env.MEMPALACE_PYTHON = PY
+if (process.platform !== "win32") process.env.PATH = "/usr/bin:/bin"
 
 const mod = await import(PLUGIN)
 const hooks = await mod.default.server({})
@@ -121,7 +140,7 @@ check("stesso nome file", run2[0] === run1[0], `${run1[0]} -> ${run2[0]}`)
 // single new message would produce no file at all. The cursor is not advanced
 // past skipped messages, so nothing is lost, it just waits for a second one.
 console.log("\n[3] la finestra cresce (2 messaggi nuovi)")
-execFileSync("python3", [
+execFileSync(PY, [
   "-c",
   `
 import sqlite3, json

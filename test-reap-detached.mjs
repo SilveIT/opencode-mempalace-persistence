@@ -14,6 +14,13 @@
 //    manual run, and a manual run is the user's to kill, not ours
 //  - unrelated orphans, pid 1 and ourselves are never signalled
 import { readFileSync, readdirSync, existsSync, writeFileSync, mkdirSync, chmodSync, rmSync } from "fs"
+
+// /proc-based reaping is POSIX-only; on Windows there is nothing to test.
+if (process.platform === "win32") {
+  console.log("SKIP: POSIX-only (/proc)")
+  process.exit(0)
+}
+
 import { spawn } from "child_process"
 import { tmpdir } from "os"
 import { join } from "path"

@@ -734,7 +734,7 @@ function mempalaceWakeup(): string {
   if (!bin) return ""
   try {
     // argv array, no shell.
-    const out = execFileSync(bin, ["wake-up"], { encoding: "utf-8", timeout: 15000, maxBuffer: CHILD_MAX_BUFFER }).trim()
+    const out = execFileSync(bin, ["wake-up"], { encoding: "utf-8", timeout: 15000, maxBuffer: CHILD_MAX_BUFFER, shell: process.platform === "win32" && /\.(cmd|bat)$/i.test(bin) }).trim()
     if (!out) return ""
     return out.slice(0, MAX_WAKEUP_CHARS)
   } catch {
@@ -775,6 +775,7 @@ function mempalaceSearch(query: string): string {
       encoding: "utf-8",
       timeout: 15000,
       maxBuffer: CHILD_MAX_BUFFER,
+      shell: process.platform === "win32" && /\.(cmd|bat)$/i.test(bin),
     }).trim()
     if (!out || out.includes("No results")) {
       toast("info", "MemPalace", `search "${query.slice(0, 50)}" → no results`)
@@ -1559,6 +1560,8 @@ function doDbSync(): void {
     const child = execFile(bin, mineArgs(join(OUT_DIR, wing), wing), {
       encoding: "utf-8",
       maxBuffer: CHILD_MAX_BUFFER,
+      // npm-style .cmd/.bat shims cannot be execFile'd directly on Windows (EINVAL)
+      shell: process.platform === "win32" && /\.(cmd|bat)$/i.test(bin),
     }, (err, stdout) => {
       if (mineChild === child) mineChild = null
       if (err) {
@@ -1936,6 +1939,16 @@ function exitSync(): void {
       const cand = join(root, "..", "mine-detached.sh")
       if (existsSync(cand)) wrapper = cand
     } catch {}
+    // Windows cannot spawn a .sh directly (EFTYPE). Run it through bash when
+    // present; otherwise drop the wrapper and spawn the CLI directly — the
+    // next startup resumes anything the mine refuses on "held by".
+    let winBash = ""
+    if (wrapper && process.platform === "win32") {
+      try {
+        winBash = execSync("where bash", { encoding: "utf-8", timeout: 10000 }).trim().split(/\r?\n/)[0]?.trim() || ""
+      } catch {}
+      if (!winBash) wrapper = ""
+    }
     try {
       mkdirSync(HOOK_STATE_DIR, { recursive: true })
       pruneMineLogs()
@@ -1949,11 +1962,12 @@ function exitSync(): void {
         // A bare mine would exit on the first refusal and the backlog would
         // wait for the next startup. Any other failure exits immediately.
         const argv = wrapper
-          ? [wrapper, bin, logPath, ...mineArgs(join(OUT_DIR, wing), wing)]
+          ? [...(winBash ? [winBash] : []), wrapper, bin, logPath, ...mineArgs(join(OUT_DIR, wing), wing)]
           : [bin, ...mineArgs(join(OUT_DIR, wing), wing)]
         const child = spawn(argv[0], argv.slice(1), {
           detached: true,
           stdio: "ignore",
+          shell: process.platform === "win32" && /\.(cmd|bat)$/i.test(argv[0]),
         })
         // unref lets our exit proceed without waiting — the child is adopted
         // by init and keeps running (verified: parent death, child alive,
@@ -2257,7 +2271,7 @@ async function server({ client }: any): Promise<any> {
     },
 
     event: async ({ event }: any) => {
-      if (event?.type === "session.idle" || event?.type === "session.deleted") {
+      if (event?.type === "session.idle" || event?.type === "session.deleted" || event?.type === "session.execution.succeeded" || event?.type === "session.execution.failed" || event?.type === "session.execution.interrupted") {
         log(`${event.type} - queue sync`)
         setTimeout(() => dbSync(), 3000)
       }
@@ -2426,7 +2440,7 @@ const mempalaceV2 = PluginV2.define({
       try {
         for await (const event of ctx.event.subscribe({ signal: controller.signal })) {
           const type = (event as any)?.type
-          if (type === "session.idle" || type === "session.deleted") {
+          if (type === "session.idle" || type === "session.deleted" || type === "session.execution.succeeded" || type === "session.execution.failed" || type === "session.execution.interrupted") {
             log(`${type} - queue sync`)
             setTimeout(() => dbSync(), 3000)
           }
