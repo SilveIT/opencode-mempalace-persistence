@@ -38,18 +38,13 @@ Zero-config: install the plugin and the palace, nothing else to wire.
 
 ```json
 {
-  "plugin": ["opencode-mempalace-persistence"]
+  "plugins": ["github:SilveIT/opencode-mempalace-persistence"]
 }
 ```
 
-Add this line to your `~/.config/opencode/opencode.json` and restart OpenCode.
+Or from the CLI: `opencode plugin add github:SilveIT/opencode-mempalace-persistence`, then restart OpenCode. (`plugins` — plural — is the opencode 2.x key; the older `plugin` key is ignored.)
 
-Works on **OpenCode v1 (>= 1.18.29) and v2** — the package ships a dual
-entrypoint (`server()` for v1, `Plugin.define({ id, setup })` for v2), so the
-same install works before and after you move to v2. One caveat on v2: the
-plugin runs in the server runtime, which has no `tui.showToast`, so TUI
-toasts are silent there — `hook.log`, `interactions.log`, `/memory-status`
-and `/memory-log` are unaffected.
+Works on **OpenCode v1 (>= 1.18.29) and v2** — the package ships a dual entrypoint (`server()` for v1, `Plugin.define({ id, setup })` for v2). **V2 caveat (fixed in this fork):** the v2 runtime declares `session.idle` in its event schema but never emits it (anomalyco/opencode#55358); upstream therefore never mines on idle under v2. This fork also triggers the sync on `session.execution.{succeeded,failed,interrupted}`, which v2 does emit — patched in both the v1 `event` hook and the v2 `ctx.event.subscribe` loop. On v2 the plugin runs in the server runtime, which has no `tui.showToast`, so TUI toasts are silent there — `hook.log`, `interactions.log`, `/memory-status` and `/memory-log` are unaffected.
 
 The transcript export reads **both** database layouts, so a v1 → v2
 migration never strands messages: v2 sessions (`session_v2` +
@@ -76,8 +71,10 @@ uv tool install "mempalace>=3.3.5"
 # or
 pipx install "mempalace>=3.3.5"
 
-# Create palace
-mempalace init ~/opencode-memory
+# Create the palace — default location ~/.mempalace/palace;
+# override with "palace_path" in ~/.config/mempalace/config.json
+# or the MEMPALACE_PALACE_PATH env var.
+mempalace init
 ```
 
 Then the MCP server — recall for the model — needs no configuration either.
@@ -176,7 +173,7 @@ refused: the server is read-only) — they go through `mp-write.py` above.
 ```json
 {
   "$schema": "https://opencode.ai/config.json",
-  "plugin": ["opencode-mempalace-persistence"],
+  "plugins": ["github:SilveIT/opencode-mempalace-persistence"],
   "instructions": ["AGENTS.md"]
 }
 ```
@@ -358,8 +355,8 @@ The plugin exports everything in the opencode database on the next sync, then re
                  │    ↓                          │
                  │  Model sees context → answers │
                  │    ↓                          │
-  Answer done ──►│  chat.message (count) + session.idle   │
-                 │  mine on idle / exit / startup           │
+  Answer done ──►│  chat.message (count) + session.execution.* │
+                 │  mine on completion / exit / startup        │
                  │    ↓                                     │
                  │  Query OpenCode DB (completed turns)     │
                  │    ↓                                     │
@@ -372,7 +369,7 @@ The plugin exports everything in the opencode database on the next sync, then re
                             ▼
                  ┌──────────────────────────┐
                  │      MemPalace            │
-                 │  ~/opencode-memory/       │
+                 │  ~/.mempalace/palace/     │
                  │  Vector DB + KG           │
                  └──────────────────────────┘
                             ▲
@@ -406,7 +403,7 @@ readers, not two contenders. See §3.
 | `~/.mempalace/oc-sessions/` | Private (0700) export workspace for pending transcripts |
 | `~/.mempalace/config.json` | MemPalace config (palace path) |
 | `~/.mempalace/knowledge_graph.sqlite3` | Knowledge Graph (structured facts) |
-| `~/opencode-memory/` | MemPalace vector DB (all drawers) |
+| `~/.mempalace/palace/` | MemPalace vector DB (all drawers) |
 | `~/.mempalace/sync_state.json` | Per-wing cursors + mined message IDs |
 | `~/.mempalace/hook_state/status.json` | One small JSON the TUI status line polls (phase, queue depth, last event) |
 
@@ -524,12 +521,7 @@ Local plugin directories load with `optional: true`, so an import error is skipp
 
 ## Upgrades are not automatic
 
-OpenCode resolves npm plugins **once** and caches them. A new version of this plugin will not be picked up on its own. To upgrade:
-
-- the TUI's plugin update command, or
-- `rm -rf ~/.cache/opencode/npm/opencode-mempalace-persistence@latest` and restart.
-
-Check what is actually loaded with `opencode plugin list`.
+OpenCode resolves plugins **once** and caches them (`~/.cache/opencode/npm/…`). A new commit on the fork is not picked up on its own. To upgrade: `opencode plugin update` (re-resolves the `github:` spec and pulls the latest commit), or delete the matching `git-opencode-mempalace-persistence-*` cache directory and restart. Check what is actually loaded with `opencode plugin list` — a git-sourced plugin shows its commit hash as the version.
 
 ### What 4.0.0 changed (and why it's a major)
 
@@ -568,11 +560,11 @@ Mining is still manual: mempalace runs when OpenCode goes idle, at startup and a
 
 ---
 
-## Install from npm
+## Install from GitHub (this fork)
 
 ```json
 {
-  "plugin": ["opencode-mempalace-persistence"]
+  "plugins": ["github:SilveIT/opencode-mempalace-persistence"]
 }
 ```
 
@@ -580,7 +572,7 @@ Mining is still manual: mempalace runs when OpenCode goes idle, at startup and a
 
 ```json
 {
-  "plugin": ["/path/to/opencode-mempalace-persistence/dist/index.js"]
+  "plugins": ["/path/to/opencode-mempalace-persistence/dist/index.js"]
 }
 ```
 
