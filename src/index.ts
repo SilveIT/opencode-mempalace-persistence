@@ -235,6 +235,7 @@ function queryFiled(dbPaths: string[]): {
     const out = execFileSync(process.env.MEMPALACE_PYTHON || "python3", ["-c", script, ...args], {
       encoding: "utf-8",
       timeout: 20000,
+      windowsHide: true,
     }).trim()
     const p = JSON.parse(out) as {
       drawers: number
@@ -539,7 +540,7 @@ function runPython(code: string): string {
   writeFileSync(TMP_SCRIPT, code, { mode: 0o600 })
   try {
     // argv array, no shell (see PR #2): paths here are fixed, never user input.
-    return execFileSync(python, [TMP_SCRIPT], { encoding: "utf-8", timeout: 30000, maxBuffer: CHILD_MAX_BUFFER }).trim()
+    return execFileSync(python, [TMP_SCRIPT], { encoding: "utf-8", timeout: 30000, maxBuffer: CHILD_MAX_BUFFER, windowsHide: true }).trim()
   } finally {
     try { unlinkSync(TMP_SCRIPT) } catch {}
   }
@@ -734,7 +735,7 @@ function mempalaceWakeup(): string {
   if (!bin) return ""
   try {
     // argv array, no shell.
-    const out = execFileSync(bin, ["wake-up"], { encoding: "utf-8", timeout: 15000, maxBuffer: CHILD_MAX_BUFFER, shell: process.platform === "win32" && /\.(cmd|bat)$/i.test(bin) }).trim()
+    const out = execFileSync(bin, ["wake-up"], { encoding: "utf-8", timeout: 15000, maxBuffer: CHILD_MAX_BUFFER, shell: process.platform === "win32" && /\.(cmd|bat)$/i.test(bin), windowsHide: true }).trim()
     if (!out) return ""
     return out.slice(0, MAX_WAKEUP_CHARS)
   } catch {
@@ -775,6 +776,7 @@ function mempalaceSearch(query: string): string {
       encoding: "utf-8",
       timeout: 15000,
       maxBuffer: CHILD_MAX_BUFFER,
+      windowsHide: true,
       shell: process.platform === "win32" && /\.(cmd|bat)$/i.test(bin),
     }).trim()
     if (!out || out.includes("No results")) {
@@ -1558,6 +1560,7 @@ function doDbSync(): void {
     const bin = resolveBin()
     if (!bin) { miningLock = false; stopMinePoll(); errLog("mine skipped: mempalace CLI not found"); return }
     const child = execFile(bin, mineArgs(join(OUT_DIR, wing), wing), {
+      windowsHide: true,
       encoding: "utf-8",
       maxBuffer: CHILD_MAX_BUFFER,
       // npm-style .cmd/.bat shims cannot be execFile'd directly on Windows (EINVAL)
@@ -1965,6 +1968,7 @@ function exitSync(): void {
           ? [...(winBash ? [winBash] : []), wrapper, bin, logPath, ...mineArgs(join(OUT_DIR, wing), wing)]
           : [bin, ...mineArgs(join(OUT_DIR, wing), wing)]
         const child = spawn(argv[0], argv.slice(1), {
+          windowsHide: true,
           detached: true,
           stdio: "ignore",
           shell: process.platform === "win32" && /\.(cmd|bat)$/i.test(argv[0]),
