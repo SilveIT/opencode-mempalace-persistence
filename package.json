@@ -16,8 +16,8 @@
     "skills"
   ],
   "scripts": {
-    "build": "tsc",
-    "prepublishOnly": "npm run build"
+    "compile": "tsc",
+    "prepublishOnly": "npm run compile"
   },
   "keywords": [
     "opencode",
